@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookUser,
+  Calendar,
   CalendarCheck2,
   Copy,
   Download,
+  Plus,
   RefreshCw,
   Wand2,
+  X,
 } from 'lucide-react';
 import {
   candidateToContact,
+  createId,
   formatEnvelopeBlock,
+  formatShortDate,
   formatSingleLineAddress,
+  getDateTypeEmoji,
+  getUpcomingDates,
   GoogleCalendarAdapter,
   LocalDemoAdapter,
   parsePastedAddresses,
@@ -41,6 +48,17 @@ export function PopupApp() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<{ text: string; isError?: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Quick-add contact state
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [qaName, setQaName] = useState('');
+  const [qaStreet, setQaStreet] = useState('');
+  const [qaCity, setQaCity] = useState('');
+  const [qaPostcode, setQaPostcode] = useState('');
+  const [qaCountry, setQaCountry] = useState('United Kingdom');
+  const [qaBdayMonth, setQaBdayMonth] = useState('');
+  const [qaBdayDay, setQaBdayDay] = useState('');
+  const [savingQuickAdd, setSavingQuickAdd] = useState(false);
 
   // Page import state
   const [scanned, setScanned] = useState<ParsedAddressCandidate[]>([]);
@@ -75,6 +93,8 @@ export function PopupApp() {
     void loadContacts(adapter);
   }, [adapter, loadContacts]);
 
+  const upcoming = useMemo(() => getUpcomingDates(contacts, new Date(), 30).slice(0, 3), [contacts]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return contacts;
@@ -90,6 +110,65 @@ export function PopupApp() {
   const handleCopy = async (text: string, label: string) => {
     await navigator.clipboard.writeText(text);
     setStatus({ text: label });
+  };
+
+  const handleQuickAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!qaName.trim() || !qaStreet.trim() || !qaCity.trim()) {
+      setStatus({ text: 'Please fill in Name, Street, and City.', isError: true });
+      return;
+    }
+    setSavingQuickAdd(true);
+    setStatus(null);
+    try {
+      const m = Number(qaBdayMonth);
+      const d = Number(qaBdayDay);
+      const dates =
+        m >= 1 && m <= 12 && d >= 1 && d <= 31
+          ? [
+              {
+                id: createId('dt'),
+                type: 'birthday' as const,
+                label: 'Birthday',
+                month: m,
+                day: d,
+                reminderDaysBefore: 7,
+              },
+            ]
+          : [];
+
+      const newContact: Contact = {
+        id: createId('cnt'),
+        name: qaName.trim(),
+        address: {
+          street1: qaStreet.trim(),
+          city: qaCity.trim(),
+          postalCode: qaPostcode.trim(),
+          country: qaCountry.trim(),
+        },
+        tags: [],
+        dates,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const saved = await adapter.saveContact(newContact);
+      setContacts((prev) => [...prev, saved].sort((a, b) => a.name.localeCompare(b.name)));
+      setQaName('');
+      setQaStreet('');
+      setQaCity('');
+      setQaPostcode('');
+      setQaBdayMonth('');
+      setQaBdayDay('');
+      setQuickAddOpen(false);
+      setStatus({ text: `Saved ${saved.name}` });
+    } catch (err) {
+      setStatus({
+        text: err instanceof Error ? err.message : 'Failed to save contact.',
+        isError: true,
+      });
+    } finally {
+      setSavingQuickAdd(false);
+    }
   };
 
   const handleAutoFill = async (contact: Contact) => {
@@ -151,7 +230,10 @@ export function PopupApp() {
       setStatus(
         parsed.length > 0
           ? { text: `Found ${parsed.length} address(es) on this page.` }
-          : { text: 'No addresses detected on this page. Try opening your Moonpig Address Book.', isError: true },
+          : {
+              text: 'No addresses detected on this page. Try opening your Moonpig Address Book.',
+              isError: true,
+            },
       );
     } catch (err) {
       setStatus({
@@ -256,13 +338,119 @@ export function PopupApp() {
 
         {tab === 'directory' && (
           <>
-            <input
-              className="ext-search"
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, city, postcode…"
-            />
+            {upcoming.length > 0 && !quickAddOpen && (
+              <section className="ext-upcoming" aria-label="Upcoming dates">
+                <div className="ext-upcoming-title">
+                  <Calendar size={12} />
+                  Upcoming (next 30 days)
+                </div>
+                {upcoming.map((item) => (
+                  <div key={`${item.contact.id}-${item.date.id}`} className="ext-upcoming-row">
+                    <span>
+                      {getDateTypeEmoji(item.date.type)} <strong>{item.contact.name}</strong> ·{' '}
+                      {formatShortDate(item.date.month, item.date.day)} (
+                      {item.daysUntil === 0 ? 'Today' : `${item.daysUntil}d`})
+                    </span>
+                    <button
+                      type="button"
+                      className="ext-btn"
+                      style={{ padding: '3px 7px', fontSize: 11 }}
+                      onClick={() =>
+                        void handleCopy(
+                          formatEnvelopeBlock(item.contact),
+                          `Copied ${item.contact.name}'s address`,
+                        )
+                      }
+                    >
+                      Copy
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            <div className="ext-search-row">
+              <input
+                className="ext-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name, city, postcode…"
+              />
+              <button
+                type="button"
+                className={`ext-btn${quickAddOpen ? '' : ' primary'}`}
+                onClick={() => setQuickAddOpen((prev) => !prev)}
+                title={quickAddOpen ? 'Close quick add' : 'Quick-add a new contact'}
+              >
+                {quickAddOpen ? <X size={13} /> : <Plus size={13} />}
+                {quickAddOpen ? 'Close' : 'Add'}
+              </button>
+            </div>
+
+            {quickAddOpen && (
+              <form className="ext-card" onSubmit={(e) => void handleQuickAddSubmit(e)}>
+                <strong>Quick-Add Contact</strong>
+                <input
+                  className="ext-search"
+                  value={qaName}
+                  onChange={(e) => setQaName(e.target.value)}
+                  placeholder="Full Name *"
+                  required
+                />
+                <input
+                  className="ext-search"
+                  value={qaStreet}
+                  onChange={(e) => setQaStreet(e.target.value)}
+                  placeholder="Street Address *"
+                  required
+                />
+                <div className="ext-two-col">
+                  <input
+                    className="ext-search"
+                    value={qaCity}
+                    onChange={(e) => setQaCity(e.target.value)}
+                    placeholder="City / Town *"
+                    required
+                  />
+                  <input
+                    className="ext-search"
+                    value={qaPostcode}
+                    onChange={(e) => setQaPostcode(e.target.value)}
+                    placeholder="Postcode / ZIP"
+                  />
+                </div>
+                <input
+                  className="ext-search"
+                  value={qaCountry}
+                  onChange={(e) => setQaCountry(e.target.value)}
+                  placeholder="Country"
+                />
+                <div className="ext-two-col">
+                  <input
+                    className="ext-search"
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={qaBdayMonth}
+                    onChange={(e) => setQaBdayMonth(e.target.value)}
+                    placeholder="Birthday month (1-12)"
+                  />
+                  <input
+                    className="ext-search"
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={qaBdayDay}
+                    onChange={(e) => setQaBdayDay(e.target.value)}
+                    placeholder="Birthday day (1-31)"
+                  />
+                </div>
+                <button type="submit" className="ext-btn primary" disabled={savingQuickAdd}>
+                  {savingQuickAdd ? 'Saving…' : 'Save Contact'}
+                </button>
+              </form>
+            )}
 
             {loading ? (
               <p style={{ color: 'var(--ink-muted)', textAlign: 'center' }}>Loading…</p>

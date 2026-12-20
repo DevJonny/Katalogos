@@ -234,3 +234,44 @@ button {
   display: block;
   margin-top: 4px;
 }
+
+.ext-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ext-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ext-upcoming {
+  background: #fffaf8;
+  border: 1px solid #e4b59f;
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ext-upcoming-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.ext-upcoming-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}

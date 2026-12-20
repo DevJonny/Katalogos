@@ -1,11 +1,21 @@
 {
   "manifest_version": 3,
   "name": "Katalogos — Address Book & Calendar Sync",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Auto-fill mailing addresses, import saved addresses from pages like Moonpig, and sync birthdays & anniversaries with Google Calendar.",
   "permissions": ["activeTab", "scripting", "storage", "identity"],
+  "icons": {
+    "16": "icon-16.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
   "action": {
     "default_title": "Katalogos Address Book",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon-16.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
   }
 }
