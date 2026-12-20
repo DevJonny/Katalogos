@@ -296,7 +296,7 @@ export function PopupApp() {
     <div className="ext-shell">
       <header className="ext-header">
         <div className="ext-brand">
-          <div className="ext-mark">K</div>
+          <img className="ext-mark" src="./icon-48.png" alt="Katalogos logo" />
           <h1 className="ext-title">Katalogos</h1>
         </div>
         <span className={`ext-badge ${adapter.mode}`}>

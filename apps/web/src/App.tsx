@@ -268,9 +268,11 @@ export function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <div className="brand-mark" aria-hidden="true">
-              K
-            </div>
+            <img
+              className="brand-mark"
+              src={`${import.meta.env.BASE_URL}icon-192.png`}
+              alt="Katalogos logo"
+            />
             <div>
               <h1 className="brand-title">Katalogos</h1>
               <p className="brand-subtitle">Address Book · Backed by Google Calendar</p>

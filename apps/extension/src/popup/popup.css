@@ -66,13 +66,8 @@ button {
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: var(--ink);
-  color: var(--bg);
-  display: grid;
-  place-items: center;
-  font-family: Georgia, serif;
-  font-weight: 700;
-  font-size: 14px;
+  object-fit: cover;
+  display: block;
 }
 
 .ext-title {
