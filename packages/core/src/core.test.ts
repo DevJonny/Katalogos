@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   exportContactsToCsv,
   exportContactsToMoonpigCsv,
+  findMergeGroups,
   formatEnvelopeBlock,
   formatMilestone,
   formatSingleLineAddress,
@@ -9,7 +10,9 @@ import {
   GoogleCalendarAdapter,
   KATALOGOS_CALENDAR_MARKER,
   KATALOGOS_CALENDAR_SUMMARY,
+  mergeContactsIntoHousehold,
   parsePastedAddresses,
+  suggestHouseholdName,
   type Contact,
 } from './index.js';
 
@@ -353,6 +356,89 @@ West Yorkshire, GB
       'First Name,Last Name,Address Line 1,Address Line 2,Town/City,County,Postcode,Country',
     );
     expect(csv).toContain('Maya,Lin & Sam Patel,742 Sanchez St,Apt 2B,San Francisco,CA,94114,United States');
+  });
+});
+
+describe('household & duplicate merger', () => {
+  it('detects shared-address households and same-name duplicates and merges cleanly', () => {
+    const alice: Contact = {
+      id: 'c_alice',
+      name: 'Alice Olliff-Lee',
+      address: {
+        street1: '12 The Old Dairy, Nunton',
+        city: 'Salisbury',
+        state: 'Wiltshire',
+        postalCode: 'SP5 4HB',
+        country: 'United Kingdom',
+      },
+      tags: ['Family'],
+      dates: [
+        { id: 'd1', type: 'birthday', label: 'Birthday', month: 5, day: 10, reminderDaysBefore: 7 },
+      ],
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+    const ben: Contact = {
+      id: 'c_ben',
+      name: 'Ben Olliff-Lee',
+      address: {
+        street1: '12 The Old Dairy',
+        city: 'Salisbury',
+        state: 'Wiltshire',
+        postalCode: 'SP5 4HB',
+        country: 'United Kingdom',
+      },
+      tags: ['Holiday Cards'],
+      dates: [
+        { id: 'd2', type: 'birthday', label: 'Birthday', month: 8, day: 22, reminderDaysBefore: 7 },
+      ],
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+    const jonnyOld: Contact = {
+      id: 'c_jonny_1',
+      name: 'Jonny Olliff-Lee',
+      address: {
+        street1: '41 Highfield Drive',
+        city: 'Stockton-on-Tees',
+        postalCode: 'TS16 0DN',
+        country: 'United Kingdom',
+      },
+      tags: [],
+      dates: [],
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+    const jonnyNew: Contact = {
+      id: 'c_jonny_2',
+      name: 'Jonny Olliff-Lee',
+      address: {
+        street1: '65 Farningham Road',
+        city: 'Caterham',
+        postalCode: 'CR3 6LN',
+        country: 'United Kingdom',
+      },
+      tags: [],
+      dates: [],
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+
+    const groups = findMergeGroups([alice, ben, jonnyOld, jonnyNew]);
+    expect(groups).toHaveLength(2);
+    expect(groups.find((g) => g.kind === 'same-address')?.contacts).toHaveLength(2);
+    expect(groups.find((g) => g.kind === 'same-name')?.contacts).toHaveLength(2);
+
+    const suggestion = suggestHouseholdName([alice, ben]);
+    expect(suggestion.householdName).toBe('The Olliff-Lee Family');
+
+    const merged = mergeContactsIntoHousehold([alice, ben], {
+      name: suggestion.name,
+      householdName: suggestion.householdName,
+      primaryAddressContactId: alice.id,
+    });
+    expect(merged.tags).toEqual(['Family', 'Holiday Cards']);
+    expect(merged.dates.map((d) => d.label)).toEqual([
+      "Alice Olliff-Lee's Birthday",
+      "Ben Olliff-Lee's Birthday",
+    ]);
+    expect(merged.address.street1).toBe('12 The Old Dairy, Nunton');
   });
 });
 

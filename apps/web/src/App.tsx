@@ -4,6 +4,7 @@ import {
   Check,
   ClipboardPaste,
   Download,
+  GitMerge,
   Plus,
   RefreshCw,
   Search,
@@ -12,6 +13,7 @@ import {
 import {
   exportContactsToCsv,
   exportContactsToMoonpigCsv,
+  findMergeGroups,
   getUpcomingDates,
   GoogleCalendarAdapter,
   LocalDemoAdapter,
@@ -26,6 +28,7 @@ import {
 } from './googleAuth';
 import { ContactCard } from './components/ContactCard';
 import { ContactModal } from './components/ContactModal';
+import { HouseholdsModal } from './components/HouseholdsModal';
 import { ImportModal } from './components/ImportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { UpcomingDatesPanel } from './components/UpcomingDatesPanel';
@@ -46,6 +49,7 @@ export function App() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [editingContact, setEditingContact] = useState<Contact | null | undefined>(undefined);
   const [importOpen, setImportOpen] = useState(false);
+  const [householdsOpen, setHouseholdsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [clientId, setClientId] = useState<string>(() => getSavedGoogleClientId());
   const [toast, setToast] = useState<string | null>(null);
@@ -161,6 +165,26 @@ export function App() {
     }
   };
 
+  const handleMergeGroup = async (merged: Contact, removeIds: string[]) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await adapter.saveContact(merged);
+      for (const id of removeIds) {
+        await adapter.deleteContact(id);
+      }
+      setContacts((prev) =>
+        prev
+          .filter((c) => !removeIds.includes(c.id))
+          .map((c) => (c.id === saved.id ? saved : c))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      showToast(`Merged into ${saved.name}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleImportContacts = async (imported: Contact[]) => {
     setSaving(true);
     setError(null);
@@ -237,6 +261,7 @@ export function App() {
   }, [contacts, searchQuery, selectedTag]);
 
   const upcomingDates = useMemo(() => getUpcomingDates(contacts, new Date(), 90), [contacts]);
+  const mergeGroups = useMemo(() => findMergeGroups(contacts), [contacts]);
 
   return (
     <div className="app-shell">
@@ -279,6 +304,19 @@ export function App() {
             <button type="button" className="btn" onClick={() => setImportOpen(true)}>
               <ClipboardPaste size={14} />
               Import
+            </button>
+
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setHouseholdsOpen(true)}
+              title="Merge shared addresses into households or clean up duplicate names"
+            >
+              <GitMerge size={14} />
+              Merge
+              {mergeGroups.length > 0 && (
+                <span className="count-badge">{mergeGroups.length}</span>
+              )}
             </button>
 
             <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>
@@ -440,6 +478,15 @@ export function App() {
           importing={saving}
           onClose={() => setImportOpen(false)}
           onImportContacts={handleImportContacts}
+        />
+      )}
+
+      {householdsOpen && (
+        <HouseholdsModal
+          groups={mergeGroups}
+          merging={saving}
+          onClose={() => setHouseholdsOpen(false)}
+          onMergeGroup={handleMergeGroup}
         />
       )}
 
